@@ -136,8 +136,6 @@ async def calc_cmd(ctx):
 @bot.command(name='randboss')
 @auto_delete(DELETE_AFTER)
 async def calc_cmd(ctx):
-    # 다른 파이썬 스크립트 실행해서 그 결과를 보여줌
-    # 비동기 방식으로 실행 (python3 calc.py)
     process = await asyncio.create_subprocess_exec(
         "python3", "random_boss.py",
         stdout=asyncio.subprocess.PIPE,
@@ -155,8 +153,6 @@ async def calc_cmd(ctx):
 @bot.command(name='randboss_hard')
 @auto_delete(DELETE_AFTER)
 async def calc_cmd(ctx):
-    # 다른 파이썬 스크립트 실행해서 그 결과를 보여줌
-    # 비동기 방식으로 실행 (python3 calc.py)
     process = await asyncio.create_subprocess_exec(
         "python3", "random_boss_hard.py",
         stdout=asyncio.subprocess.PIPE,

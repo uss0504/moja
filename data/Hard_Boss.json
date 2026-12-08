@@ -51,14 +51,14 @@
   {
     "title": "Liam — 'Fading Rainbow'",
     "ko_text": "리암「빛바랜 무지개」",
-    "ko": "리암 (폰타인 호수위 버드나무 북쪽)",
+    "ko": "리암 (폰타인 호수위 버드나무 동쪽)",
     "weight": 1,
     "id": 8
   },
   {
     "title": "Rocky Avildsen — 'A Gentleman Personality'",
     "ko_text": "록키·아빌드센「신사의 품격」",
-    "ko": "록키 (폰타인 호수위 버드나무 동쪽)",
+    "ko": "록키 (폰타인 호수위 버드나무 북쪽)",
     "weight": 1,
     "id": 9
   },
@@ -264,5 +264,26 @@
     "ko": "지맥 3번방 (절망)",
     "weight": 1.5,
     "id": 38
+  },
+  {
+    "title": "Rugged Elder Leshy",
+    "ko_text": "-",
+    "ko": "고목 요정 (스네즈나야 수정 나무 동굴 북쪽)",
+    "weight": 1,
+    "id": 39
+  },
+  {
+    "title": "Rowdy Beast Host",
+    "ko_text": "-",
+    "ko": "야수 요정 패거리 (스네즈나야 신 키테시성 시가지 북쪽)",
+    "weight": 1,
+    "id": 40
+  },
+  {
+    "title": "Ancient Ironquill",
+    "ko_text": "-",
+    "ko": "태고의 고슴도치 (스네즈나야 자애로운 설원)",
+    "weight": 1,
+    "id": 41
   }
 ]
