@@ -138,17 +138,8 @@ class SpeedrunCompletionView(discord.ui.View):
             )
             return
 
-        try:
-            await message.delete()
-        except discord.Forbidden:
-            await interaction.followup.send(
-                "⚠️ 봇에 메시지 삭제 권한이 없어 결과를 삭제할 수 없습니다.",
-                ephemeral=True,
-            )
-            return
-        except discord.NotFound:
-            pass
         SPEEDRUN_RESULT_MESSAGE_IDS.discard(message.id)
+        asyncio.create_task(delete_after(message, DELETE_AFTER))
 
 
 # ────────────────────────────────────────────────────────────────────────
@@ -355,13 +346,13 @@ async def on_raw_reaction_add(payload):
 
         try:
             message = await channel.fetch_message(payload.message_id)
-            await message.delete()
+            SPEEDRUN_RESULT_MESSAGE_IDS.discard(payload.message_id)
+            asyncio.create_task(delete_after(message, DELETE_AFTER))
         except discord.NotFound:
-            pass
+            SPEEDRUN_RESULT_MESSAGE_IDS.discard(payload.message_id)
         except discord.Forbidden as error:
             print(f"스피드런 결과 메시지를 삭제할 수 없습니다: {error}")
             await channel.send("⚠️ 봇에 메시지 삭제 권한이 없어 결과를 삭제할 수 없습니다.")
-        SPEEDRUN_RESULT_MESSAGE_IDS.discard(payload.message_id)
         return
 
     # 1️⃣ 제어 메시지인지 확인
