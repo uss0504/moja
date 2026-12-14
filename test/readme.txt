@@ -51,20 +51,21 @@ todo:
 
 코드 더 깨끗하게 만들기.
 깃헙용 README.md 파일 만들기.
-    * data 폴더에 구조 설명용 .md 파일 필요.
-데이터 파일을 json에서 YAML으로 바꿔보기. - 주석, 가독성에서 필요할듯.
+    * data 폴더에 구조 설명용 .md 파일 필요?
+< -완- 데이터 파일을 json에서 YAML으로 바꿔보기. - 주석, 가독성에서 필요할듯. >
 .env 파일에 더 많은 정보 기록 (예시: 채널 id등.)
+기존 서버에서 유지할거: .env, config.yaml
 
 데이터 파일을 팬덤 위키 말고 다른곳에서 가져오기 + 데이터 정리
 https://github.com/theBowja/genshin-db/tree/main/src/data/Korean
+https://genshin-impact.fandom.com/wiki/Local_Legend#List_of_Local_Legends
+여기서 목록을 **수동으로** 가져와서 크롤링 해오기 / 아님 임시로 수동으로 만들어두기...
 
 < -완- 중복 확률 개선
     연속으로 나오는걸 막기 위해 n번 이후에 다시 랜덤 풀로 넣기
     혹은 :
     https://discord.com/channels/762314435867574273/1501526997405405244/1539625100301701260 >
 
-https://genshin-impact.fandom.com/wiki/Local_Legend#List_of_Local_Legends
-여기서 목록을 **수동으로** 가져와서 크롤링 해오기 / 아님 임시로 수동으로 만들어두기...
 
 연속으로 캐릭터가 안나오게 하기. (타임아웃 필요)
 중복 방지가 되어있으니 secret 랜덤을 제외하고 파이썬 기본 랜덤이나 system 랜덤을 사용해보는건?
@@ -97,10 +98,9 @@ https://genshin-impact.fandom.com/wiki/Local_Legend#List_of_Local_Legends
 or 패배한 지역 안에 캐릭터 안에서 랜덤으로 고르기
 
 테스트:
-파이썬에서 json 데이터 파일로 객체를 어떻게 다루는지?
 pageid 중복이 된다면 먼저 있는 항목만 선택이 되는지? - 임시로 중복되는건 랜덤한 숫자로 지정함.(test/duplicate.py) 앞으론 순서대로 임의의 id를 받는거로?
 requirements.txt 로 모듈 관리. 그리고 다양한 환경에서 테스트.(현재 X86 윈도우 기준.)
-    * 필요한 모듈: discord.py, dotenv, request
+    * 필요한 모듈: discord.py, dotenv, request, pyyaml
     예시: python3 -m pip install -U discord.py
     * 리눅스에서 필요한 명령어 수정: python -> python3
     * 코드 수정: os.system("pause") 대신 input("작업 완료 – 엔터 키를 눌러 종료...")
