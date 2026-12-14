@@ -26,4 +26,5 @@ recent_boss_weight_multipliers:
 - 0.3
 - 0.3
 discord:
+  speedrun_default_count: 6
   control_channels: []
