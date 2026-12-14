@@ -1,5 +1,6 @@
-import json
 from pathlib import Path
+
+import yaml
 
 
 BASE_DIR = Path(__file__).resolve().parents[1]
@@ -8,7 +9,7 @@ DATA_DIR = BASE_DIR / "data"
 
 def migrate_file(path: Path, identifiers_by_pageid: dict, identifiers_by_title: dict) -> None:
     with path.open("r", encoding="utf-8") as file:
-        items = json.load(file)
+        items = yaml.safe_load(file)
     if not isinstance(items, list):
         raise ValueError(f"데이터는 목록이어야 합니다: {path}")
     if not all(isinstance(item, dict) for item in items):
@@ -57,19 +58,19 @@ def migrate_file(path: Path, identifiers_by_pageid: dict, identifiers_by_title: 
 
     if changed:
         with path.open("w", encoding="utf-8") as file:
-            json.dump(items, file, ensure_ascii=False, indent=2)
+            yaml.safe_dump(items, file, allow_unicode=True, sort_keys=False)
         print(f"ID 추가 완료: {path.name}")
     else:
         print(f"변경 없음: {path.name}")
 
 
 def migrate_history(identifiers_by_pageid: dict, identifiers_by_title: dict) -> None:
-    history_path = DATA_DIR / "boss_history.json"
+    history_path = DATA_DIR / "boss_history.yaml"
     if not history_path.exists():
         return
 
     with history_path.open("r", encoding="utf-8") as file:
-        history = json.load(file)
+        history = yaml.safe_load(file)
     if not isinstance(history, list) or not all(
         isinstance(identifier, str) for identifier in history
     ):
@@ -83,15 +84,14 @@ def migrate_history(identifiers_by_pageid: dict, identifiers_by_title: dict) -> 
     ]
     if migrated != history:
         with history_path.open("w", encoding="utf-8") as file:
-            json.dump(migrated, file, ensure_ascii=False, indent=2)
-            file.write("\n")
+            yaml.safe_dump(migrated, file, allow_unicode=True, sort_keys=False)
         print("보스 기록 ID 갱신 완료")
 
 
 def main() -> None:
     identifiers_by_pageid = {}
     identifiers_by_title = {}
-    paths = sorted(DATA_DIR.glob("Category_*_ko.json"))
+    paths = sorted(DATA_DIR.glob("Category_*_ko.yaml"))
     if not paths:
         raise FileNotFoundError(f"크롤러 데이터 파일이 없습니다: {DATA_DIR}")
 

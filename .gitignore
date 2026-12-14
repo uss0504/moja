@@ -3,6 +3,7 @@ __pycache__/
 *.py[codz]
 *$py.class
 data/boss_history.json
+data/boss_history.yaml
 
 # C extensions
 *.so

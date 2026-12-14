@@ -2,6 +2,8 @@ import json, glob, bisect, secrets
 from itertools import accumulate
 from typing import List, Any, Optional
 
+import yaml
+
 def secrets_choice(
     population: List[Any],
     weights: List[float],
@@ -49,9 +51,9 @@ def sysrandom_choice(population, weights, k=1):
     return result
 '''
 
-# ① JSON 파일 읽기
-with open('data/Category_Playable_Characters_ko.json', 'r', encoding='utf-8') as f:
-    items = json.load(f)          # items는 list
+# ① YAML 파일 읽기
+with open('data/Category_Playable_Characters_ko.yaml', 'r', encoding='utf-8') as f:
+    items = yaml.safe_load(f)          # items는 list
 
 item_ids = [obj.get('id') for obj in items]
 if any(not isinstance(item_id, int) or isinstance(item_id, bool) for item_id in item_ids):

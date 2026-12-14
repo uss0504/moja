@@ -1,4 +1,5 @@
-import discord, random, dotenv, json, os
+import discord, random, dotenv, os
+import yaml
 from discord.ext import commands
 
 dotenv.load_dotenv()
@@ -54,9 +55,9 @@ CONTROL_CHANNEL_ID = 1437940729547849888
 # 테스트 채널 - 1435258015077892096
 
 def load_control_message_ids():
-    config_path = os.path.join(os.path.dirname(__file__), "config.json")
+    config_path = os.path.join(os.path.dirname(__file__), "config.yaml")
     with open(config_path, encoding="utf-8") as config_file:
-        config = json.load(config_file)
+        config = yaml.safe_load(config_file)
 
     discord_config = config.get("discord", {})
     if not isinstance(discord_config, dict):

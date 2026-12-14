@@ -13,8 +13,8 @@
 에일로이, 여행자, 별인형은 4성취급.
 
 구조: 
-config.json에 설정
-data에 저장된 json 구조:
+config.yaml에 설정
+data에 저장된 YAML 구조:
     title: 원신 팬덤 위키 분류 내에 있는 영어 이름
     weight: 랜덤 가중치(1이 기본값)
     ko_text: 위키 내에 있는 크롤링된 한국어 번역

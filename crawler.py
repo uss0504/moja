@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-import json, time, pathlib, sys, requests, re
+import json, time, pathlib, sys, requests, re, yaml
 from typing import List, Dict, Any
 
 # ─────────────────────────────────────────────────────────────
 # 1️⃣ Config 로드
 # ─────────────────────────────────────────────────────────────
-CONFIG_PATH = pathlib.Path(__file__).parent / "config.json"
+CONFIG_PATH = pathlib.Path(__file__).parent / "config.yaml"
 
 def load_config(path: pathlib.Path) -> Dict[str, Any]:
     with path.open("r", encoding="utf-8") as f:
-        return json.load(f)
+        return yaml.safe_load(f)
 
 cfg = load_config(CONFIG_PATH)
 
@@ -143,17 +143,18 @@ def extract_ko_for_pages(pages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         time.sleep(SLEEP_TIME)
     return updated
 
-def merge_with_existing_json(new_data: List[Dict[str, Any]], file_path: pathlib.Path) -> List[Dict[str, Any]]:
-    """기존 JSON 파일과 병합:
+def merge_with_existing_data(new_data: List[Dict[str, Any]], file_path: pathlib.Path) -> List[Dict[str, Any]]:
+    """기존 YAML 파일과 병합:
        - title 기준으로 기존 항목을 찾아 갱신
        - 항목별 id는 유지하고 신규 항목에만 순번 id 부여
        - 신규 항목의 weight는 1로 설정"""
     if file_path.exists():
-        try:
-            with file_path.open("r", encoding="utf-8") as f:
-                old_data = json.load(f)
-        except Exception:
-            old_data = []
+        with file_path.open("r", encoding="utf-8") as f:
+            old_data = yaml.safe_load(f)
+        if not isinstance(old_data, list) or not all(
+            isinstance(item, dict) for item in old_data
+        ):
+            raise ValueError(f"기존 카테고리 데이터 형식이 올바르지 않습니다: {file_path}")
     else:
         old_data = []
 
@@ -234,15 +235,11 @@ def main():
         print(f"🔍 한국어 번역 추출 중…")
         updated = extract_ko_for_pages(members)
 
-        file_name = cat.replace(":", "_") + "_ko.json"
+        file_name = cat.replace(":", "_") + "_ko.yaml"
         file_path = OUTPUT_DIR / file_name
-        # 기존 코드
-        # with file_path.open("w", encoding="utf-8") as f:
-        #     json.dump(updated, f, ensure_ascii=False, indent=2)
-        # 교체 코드
-        merged = merge_with_existing_json(updated, file_path)
+        merged = merge_with_existing_data(updated, file_path)
         with file_path.open("w", encoding="utf-8") as f:
-            json.dump(merged, f, ensure_ascii=False, indent=2)
+            yaml.safe_dump(merged, f, allow_unicode=True, sort_keys=False)
         print(f"💾 병합 후 저장 완료: {file_path} (총 {len(merged)}개 항목)")
 
     print("\n✅ 모든 카테고리 처리 완료.")

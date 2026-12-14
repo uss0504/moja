@@ -2,6 +2,8 @@ import json, glob, bisect, secrets
 from itertools import accumulate
 from typing import List, Any, Optional
 
+import yaml
+
 def secrets_choice(
     population: List[Any],
     weights: List[float],
@@ -53,10 +55,10 @@ def sysrandom_choice(population, weights, k=1):
     
 # ---------- 데이터 로드 ----------
 all_items = []
-for path in glob.glob('data/Hard_Boss.json'):
+for path in glob.glob('data/Hard_Boss.yaml'):
     with open(path, 'r', encoding='utf-8') as f:
         try:
-            items = json.load(f)
+            items = yaml.safe_load(f)
             all_items.extend(items)
         except Exception as e:
             print(f"[!] {path} 파일을 읽는 중 오류 발생: {e}")

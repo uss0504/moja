@@ -71,12 +71,12 @@
 
 ```text
 .
-├── config.json
+├── config.yaml
 ├── crawler.py
 ├── data/
-│   └── *.json
+│   └── *.yaml
 ├── test/
-│   └── 이전 버전 코드, 테스트용 코드.py
+│   └── 테스트 및 JSON → YAML 변환 스크립트
 ├── .env
 ├── requirements.txt
 ├── random_*.py
@@ -84,7 +84,9 @@
 └── README.md
 ```
 
-## `config.json`
+필요한 패키지는 `python -m pip install -r requirements.txt`로 설치합니다.
+
+## `config.yaml`
 
 크롤러와 보스 추첨에 쓰이는 설정입니다.
 
@@ -93,27 +95,21 @@
 목록에 없는 과거 보스는 기존 `weight`를 그대로 사용합니다. 각 값은 0 초과 1 이하로 설정해야 하며,
 목록을 수정해 적용할 추첨 횟수와 배율을 바꿀 수 있습니다.
 
-최근 추첨 기록은 `data/boss_history.json`에 저장됩니다. 이 파일은 자동 생성되며 Git에는 포함되지 않습니다.
+최근 추첨 기록은 `data/boss_history.yaml`에 저장됩니다. 이 파일은 자동 생성되며 Git에는 포함되지 않습니다.
 
 ## Discord 봇 서버·채널 설정
 
 `discord_bot.py`의 `CONTROL_CHANNEL_ID`, `CONTROL_MESSAGE_ID` 값을 사용해도 됩니다.
-여러 채널을 설정하려면 `config.json`의 `discord.control_channels` 배열에 채널별 설정을 추가합니다.
+여러 채널을 설정하려면 `config.yaml`의 `discord.control_channels` 목록에 채널별 설정을 추가합니다.
 배열이 비어 있으면 기존 상수 설정을 사용하고, 배열에 항목이 있으면 해당 목록이 기존 상수 대신 사용됩니다.
 
-```json
-"discord": {
-  "control_channels": [
-    {
-      "channel_id": 123456789012345678,
-      "message_id": 234567890123456789
-    },
-    {
-      "channel_id": 345678901234567890,
-      "message_id": null
-    }
-  ]
-}
+```yaml
+discord:
+  control_channels:
+    - channel_id: 123456789012345678
+      message_id: 234567890123456789
+    - channel_id: 345678901234567890
+      message_id: null
 ```
 
 `channel_id`는 제어 메시지를 둘 텍스트 채널 ID입니다. `message_id`에 기존 메시지 ID를 넣으면 그 메시지에 달린 반응으로 명령을 실행하고, `null`이면 봇이 시작될 때 해당 채널에 제어 메시지를 생성합니다. `null`로 둔 항목은 봇을 재시작할 때마다 새 제어 메시지를 생성합니다. 서버 개발자 모드를 켜면 채널과 메시지 ID를 복사할 수 있습니다.
@@ -129,18 +125,16 @@ DISCORD_TOKEN=your_token_here
 
 ## `data/`
 
-원신 캐릭터 및 보스 등의 데이터를 JSON 형식으로 저장합니다.
+원신 캐릭터 및 보스 등의 데이터를 YAML 형식으로 저장합니다.
 
 기본적인 데이터 구조 예시는 다음과 같습니다.
 
-```json
- {
-    "title": "Fischl",
-    "ko_text": "피슬 에이미",
-    "ko": "피슬",
-    "weight": 1,
-    "id": 32
-  }
+```yaml
+- title: Fischl
+  ko_text: 피슬 에이미
+  ko: 피슬
+  weight: 1
+  id: 32
 ```
 
 ### 사용되는 데이터 항목
@@ -169,6 +163,11 @@ DISCORD_TOKEN=your_token_here
 현재 데이터 크롤러와 번역 관련 스크립트는 `crawler.py`에 있습니다.
 
 기존에 사용하던 테스트 및 예비 스크립트는 `test/`에 있습니다.
+
+기존 JSON 설정·데이터를 YAML로 변환하려면 저장소 루트에서
+`python test/convert_json_to_yaml.py`를 실행합니다. 변환 스크립트는
+`config.json`과 `data/*.json`을 각각 `.yaml` 파일로 만들고 JSON 원본은 백업으로 보존합니다.
+동일한 YAML 파일이 이미 있으면 덮어쓰지 않고 오류를 표시합니다.
 
 데이터 업데이트 과정에서 다음 사항을 고려해야합니다.
 

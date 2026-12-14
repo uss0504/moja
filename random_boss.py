@@ -1,15 +1,16 @@
 import bisect
-import json
 import secrets
 from itertools import accumulate
 from pathlib import Path
 from typing import Any, List, Optional, Sequence
 
+import yaml
+
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
-CONFIG_PATH = BASE_DIR / "config.json"
-HISTORY_PATH = DATA_DIR / "boss_history.json"
+CONFIG_PATH = BASE_DIR / "config.yaml"
+HISTORY_PATH = DATA_DIR / "boss_history.yaml"
 
 
 def boss_identifier(item: dict, source: Optional[str] = None) -> str:
@@ -95,7 +96,7 @@ def load_history(path: Path) -> List[str]:
         return []
 
     with path.open("r", encoding="utf-8") as file:
-        history = json.load(file)
+        history = yaml.safe_load(file)
     if not isinstance(history, list) or not all(
         isinstance(identifier, str) for identifier in history
     ):
@@ -105,7 +106,7 @@ def load_history(path: Path) -> List[str]:
 
 def main() -> None:
     with CONFIG_PATH.open("r", encoding="utf-8") as file:
-        config = json.load(file)
+        config = yaml.safe_load(file)
 
     recent_multipliers = config.get(
         "recent_boss_weight_multipliers", [0.05, 0.12, 0.20, 0.40]
@@ -121,9 +122,9 @@ def main() -> None:
 
     all_items = []
     identifiers = []
-    for path in sorted(DATA_DIR.glob("*_Bosses_ko.json")):
+    for path in sorted(DATA_DIR.glob("*_Bosses_ko.yaml")):
         with path.open("r", encoding="utf-8") as file:
-            items = json.load(file)
+            items = yaml.safe_load(file)
         if not isinstance(items, list):
             raise ValueError(f"보스 데이터는 목록이어야 합니다: {path}")
         all_items.extend(items)
@@ -150,10 +151,8 @@ def main() -> None:
         history = history[:history_limit]
     else:
         history = []
-    HISTORY_PATH.write_text(
-        json.dumps(history, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
+    with HISTORY_PATH.open("w", encoding="utf-8") as file:
+        yaml.safe_dump(history, file, allow_unicode=True, sort_keys=False)
 
     ko_value = selected_obj.get("ko")
     ko_text_value = selected_obj.get("ko_text")
