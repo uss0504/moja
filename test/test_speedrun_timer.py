@@ -231,15 +231,13 @@ class SpeedrunTimerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_countdown_updates_one_message_for_the_user(self):
         interaction = Mock()
+        countdown_message = Mock()
+        countdown_message.edit = AsyncMock()
         start_message = Mock()
         start_message.delete = AsyncMock()
         interaction.followup.send = AsyncMock(
             side_effect=[
-                Mock(),
-                Mock(),
-                Mock(),
-                Mock(),
-                Mock(),
+                countdown_message,
                 start_message,
             ]
         )
@@ -253,22 +251,29 @@ class SpeedrunTimerTests(unittest.IsolatedAsyncioTestCase):
             ):
                 await discord_bot.send_countdown(interaction, "<@123>")
 
-        sent_messages = [
-            call.args[0] for call in interaction.followup.send.await_args_list
-        ]
+        interaction.followup.send.assert_any_await(
+            "<@123> 스피드런 시작까지 **5초**",
+            ephemeral=False,
+            wait=True,
+        )
+        interaction.followup.send.assert_any_await(
+            "<@123> 스피드런 **시작!**",
+            ephemeral=False,
+            wait=True,
+        )
         self.assertEqual(
-            sent_messages,
             [
-                "<@123> 스피드런 시작까지 **5초**",
+                call.kwargs["content"]
+                for call in countdown_message.edit.await_args_list
+            ],
+            [
                 "<@123> 스피드런 시작까지 **4초**",
                 "<@123> 스피드런 시작까지 **3초**",
                 "<@123> 스피드런 시작까지 **2초**",
                 "<@123> 스피드런 시작까지 **1초**",
-                "<@123> 스피드런 **시작!**",
             ],
         )
-        self.assertEqual(interaction.followup.send.await_count, 6)
-        self.assertEqual(len(scheduled_tasks), 1)
+        self.assertEqual(len(scheduled_tasks), 2)
         for task in scheduled_tasks:
             task.close()
 

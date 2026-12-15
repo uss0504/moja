@@ -263,17 +263,15 @@ async def abandon_speedrun_timer(message_id):
 
 
 async def send_countdown(interaction, mention):
-    await interaction.followup.send(
+    countdown_message = await interaction.followup.send(
         f"{mention} 스피드런 시작까지 **5초**",
         ephemeral=False,
         wait=True,
     )
     for remaining in range(4, 0, -1):
         await asyncio.sleep(1)
-        await interaction.followup.send(
-            f"{mention} 스피드런 시작까지 **{remaining}초**",
-            ephemeral=False,
-            wait=True,
+        await countdown_message.edit(
+            content=f"{mention} 스피드런 시작까지 **{remaining}초**"
         )
     await asyncio.sleep(1)
     start_message = await interaction.followup.send(
@@ -281,6 +279,7 @@ async def send_countdown(interaction, mention):
         ephemeral=False,
         wait=True,
     )
+    asyncio.create_task(delete_after(countdown_message, DELETE_AFTER))
     asyncio.create_task(delete_after(start_message, DELETE_AFTER))
 
 
