@@ -262,11 +262,33 @@ async def abandon_speedrun_timer(message_id):
         save_speedrun_timers(SPEEDRUN_TIMERS)
 
 
+async def send_countdown(interaction, mention):
+    await interaction.followup.send(
+        f"{mention} 스피드런 시작까지 **5초**",
+        ephemeral=False,
+        wait=True,
+    )
+    for remaining in range(4, 0, -1):
+        await asyncio.sleep(1)
+        await interaction.followup.send(
+            f"{mention} 스피드런 시작까지 **{remaining}초**",
+            ephemeral=False,
+            wait=True,
+        )
+    await asyncio.sleep(1)
+    start_message = await interaction.followup.send(
+        f"{mention} 스피드런 **시작!**",
+        ephemeral=False,
+        wait=True,
+    )
+    asyncio.create_task(delete_after(start_message, DELETE_AFTER))
+
+
 class SpeedrunTimerView(discord.ui.View):
-    def __init__(self, *, running=False, finished=False):
+    def __init__(self, *, running=False, countdown=False, finished=False):
         super().__init__(timeout=None)
-        self.children[0].disabled = running or finished
-        self.children[1].disabled = finished
+        self.children[0].disabled = running or countdown or finished
+        self.children[1].disabled = countdown or finished
         self.children[2].disabled = not running or finished
 
     @discord.ui.button(
@@ -290,6 +312,10 @@ class SpeedrunTimerView(discord.ui.View):
             )
             return
 
+        mention = interaction.user.mention
+        await message.edit(view=SpeedrunTimerView(countdown=True))
+        await send_countdown(interaction, mention)
+
         try:
             started_at = await start_speedrun_timer(
                 message.id,
@@ -299,7 +325,7 @@ class SpeedrunTimerView(discord.ui.View):
             await interaction.followup.send(f"⚠️ {error}", ephemeral=True)
             return
 
-        timestamp = started_at
+        timestamp = started_at // 1000
         await message.edit(
             content=f"{message.content}\n⏱️ 타이머 시작: <t:{timestamp}:T>",
             view=SpeedrunTimerView(running=True),
