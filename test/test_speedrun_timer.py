@@ -130,6 +130,32 @@ class SpeedrunTimerTests(unittest.IsolatedAsyncioTestCase):
             120,
         )
 
+    async def test_abandon_before_start_keeps_no_timer_record(self):
+        message = Mock(id=123, content="스피드런 보스")
+        message.channel.id = 456
+        message.edit = AsyncMock()
+        message.delete = AsyncMock()
+        interaction = Mock()
+        interaction.response.defer = AsyncMock()
+        interaction.followup.send = AsyncMock()
+        interaction.message = message
+        view = discord_bot.SpeedrunTimerView()
+
+        await discord_bot.register_speedrun_result(
+            123,
+            456,
+            ["보스 A"],
+        )
+        self.assertFalse(view.children[1].disabled)
+        await view.children[1].callback(interaction)
+
+        timer = discord_bot.SPEEDRUN_TIMERS["123"]
+        self.assertEqual(timer["status"], "fail")
+        self.assertIsNone(timer["started_at"])
+        self.assertIsNone(timer["ended_at"])
+        self.assertIsNone(timer["elapsed_seconds"])
+        self.assertEqual(timer["boss_list"], ["보스 A"])
+
     async def test_abandon_records_fail_without_end_time(self):
         started_at = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
         message = Mock(id=123, content="스피드런 보스")

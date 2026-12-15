@@ -247,8 +247,10 @@ async def abandon_speedrun_timer(message_id):
     key = str(message_id)
     async with SPEEDRUN_TIMER_LOCK:
         timer = SPEEDRUN_TIMERS.get(key)
-        if timer is None or timer.get("status") != "running":
-            raise ValueError("진행 중인 타이머가 없습니다.")
+        if timer is None:
+            raise ValueError("등록된 스피드런 결과가 없습니다.")
+        if timer.get("status") not in {"ready", "running"}:
+            raise ValueError("포기할 수 없는 스피드런 상태입니다.")
 
         timer.update(
             {
@@ -264,7 +266,7 @@ class SpeedrunTimerView(discord.ui.View):
     def __init__(self, *, running=False, finished=False):
         super().__init__(timeout=None)
         self.children[0].disabled = running or finished
-        self.children[1].disabled = not running or finished
+        self.children[1].disabled = finished
         self.children[2].disabled = not running or finished
 
     @discord.ui.button(
@@ -308,7 +310,7 @@ class SpeedrunTimerView(discord.ui.View):
         style=discord.ButtonStyle.danger,
         emoji="✖️",
         custom_id="speedrun:abandon",
-        disabled=True,
+        disabled=False,
     )
     async def abandon(
         self,
