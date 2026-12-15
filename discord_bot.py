@@ -1,4 +1,6 @@
 import discord, random, dotenv, os, sys
+import json
+from datetime import datetime, timezone
 from pathlib import Path
 import yaml
 from discord.ext import commands
@@ -12,9 +14,14 @@ intents.messages = True
 
 bot = commands.Bot(command_prefix='!', intents=intents)
 
-# 자동 삭제를 위한 
+# 자동 삭제를 위한
 import asyncio
 DELETE_AFTER = 120
+
+BASE_DIR = Path(__file__).resolve().parent
+DATA_DIR = BASE_DIR / "data"
+SPEEDRUN_TIMER_PATH = DATA_DIR / "speedrun_timers.json"
+MAX_SPEEDRUN_TIMER_RECORDS = 100
 
 async def delete_after(msg: discord.Message, delay: int):
     """
@@ -109,22 +116,129 @@ def load_control_message_ids():
 
 
 CONTROL_MESSAGE_IDS = load_control_message_ids()
-SPEEDRUN_RESULT_MESSAGE_IDS = set()
-SPEEDRUN_COMPLETE_EMOJI = "✅"
 SPEEDRUN_VIEW_REGISTERED = False
+SPEEDRUN_TIMER_LOCK = asyncio.Lock()
 
 
-class SpeedrunCompletionView(discord.ui.View):
-    def __init__(self):
+def load_speedrun_timers():
+    if not SPEEDRUN_TIMER_PATH.exists():
+        return {}
+
+    with SPEEDRUN_TIMER_PATH.open("r", encoding="utf-8") as file:
+        timers = json.load(file)
+    if not isinstance(timers, dict):
+        raise ValueError("스피드런 타이머 기록은 객체여야 합니다.")
+    return timers
+
+
+def save_speedrun_timers(timers):
+    SPEEDRUN_TIMER_PATH.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = SPEEDRUN_TIMER_PATH.with_suffix(".tmp")
+    with temporary_path.open("w", encoding="utf-8") as file:
+        json.dump(timers, file, ensure_ascii=False, indent=2)
+        file.write("\n")
+    temporary_path.replace(SPEEDRUN_TIMER_PATH)
+
+
+def utc_now():
+    return datetime.now(timezone.utc)
+
+
+def unix_timestamp(value=None):
+    timestamp = utc_now() if value is None else value
+    return int(timestamp.timestamp())
+
+
+def parse_timestamp(value):
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return int(value)
+    if isinstance(value, str):
+        timestamp = datetime.fromisoformat(value)
+        if timestamp.tzinfo is None:
+            raise ValueError("타이머 시각에는 UTC 시간대가 포함되어야 합니다.")
+        return unix_timestamp(timestamp.astimezone(timezone.utc))
+    raise ValueError("타이머 시각은 Unix timestamp 또는 ISO 문자열이어야 합니다.")
+
+
+def format_elapsed(seconds):
+    hours, remainder = divmod(max(0, int(seconds)), 3600)
+    minutes, seconds = divmod(remainder, 60)
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+
+
+SPEEDRUN_TIMERS = load_speedrun_timers()
+
+
+async def start_speedrun_timer(message_id, channel_id):
+    key = str(message_id)
+    async with SPEEDRUN_TIMER_LOCK:
+        timer = SPEEDRUN_TIMERS.get(key)
+        if timer is not None and timer.get("status") == "running":
+            raise ValueError("이미 타이머가 실행 중입니다.")
+        if timer is not None and timer.get("status") == "completed":
+            raise ValueError("이미 타이머가 종료되었습니다.")
+
+        started_at = unix_timestamp()
+        SPEEDRUN_TIMERS[key] = {
+            "channel_id": channel_id,
+            "started_at": started_at,
+            "ended_at": None,
+            "elapsed_seconds": None,
+            "status": "running",
+        }
+        save_speedrun_timers(SPEEDRUN_TIMERS)
+        return started_at
+
+
+async def finish_speedrun_timer(message_id):
+    key = str(message_id)
+    async with SPEEDRUN_TIMER_LOCK:
+        timer = SPEEDRUN_TIMERS.get(key)
+        if timer is None or timer.get("status") != "running":
+            raise ValueError("진행 중인 타이머가 없습니다.")
+
+        started_at = parse_timestamp(timer["started_at"])
+        ended_at = unix_timestamp()
+        elapsed_seconds = max(0, ended_at - started_at)
+        timer.update(
+            {
+                "ended_at": ended_at,
+                "elapsed_seconds": elapsed_seconds,
+                "status": "completed",
+            }
+        )
+
+        completed_timers = [
+            (record_key, record)
+            for record_key, record in SPEEDRUN_TIMERS.items()
+            if record.get("status") == "completed"
+        ]
+        if len(completed_timers) > MAX_SPEEDRUN_TIMER_RECORDS:
+            remove_count = len(completed_timers) - MAX_SPEEDRUN_TIMER_RECORDS
+            completed_timers.sort(
+                key=lambda item: parse_timestamp(item[1].get("ended_at") or 0)
+            )
+            for record_key, _ in completed_timers[:remove_count]:
+                del SPEEDRUN_TIMERS[record_key]
+
+        save_speedrun_timers(SPEEDRUN_TIMERS)
+        return ended_at, elapsed_seconds
+
+
+class SpeedrunTimerView(discord.ui.View):
+    def __init__(self, *, running=False, completed=False):
         super().__init__(timeout=None)
+        self.children[0].disabled = running or completed
+        self.children[1].disabled = not running or completed
 
     @discord.ui.button(
-        label="완료",
-        style=discord.ButtonStyle.success,
-        emoji=SPEEDRUN_COMPLETE_EMOJI,
-        custom_id="speedrun:complete",
+        label="시작",
+        style=discord.ButtonStyle.primary,
+        emoji="▶️",
+        custom_id="speedrun:start",
+        disabled=False,
     )
-    async def complete(
+    async def start(
         self,
         interaction: discord.Interaction,
         button: discord.ui.Button,
@@ -133,13 +247,61 @@ class SpeedrunCompletionView(discord.ui.View):
         message = interaction.message
         if message is None:
             await interaction.followup.send(
-                "⚠️ 삭제할 스피드런 결과 메시지를 찾을 수 없습니다.",
+                "⚠️ 타이머를 시작할 결과 메시지를 찾을 수 없습니다.",
                 ephemeral=True,
             )
             return
 
-        SPEEDRUN_RESULT_MESSAGE_IDS.discard(message.id)
+        try:
+            started_at = await start_speedrun_timer(
+                message.id,
+                message.channel.id,
+            )
+        except ValueError as error:
+            await interaction.followup.send(f"⚠️ {error}", ephemeral=True)
+            return
+
+        timestamp = started_at
+        await message.edit(
+            content=f"{message.content}\n⏱️ 타이머 시작: <t:{timestamp}:T>",
+            view=SpeedrunTimerView(running=True),
+        )
+
+    @discord.ui.button(
+        label="종료",
+        style=discord.ButtonStyle.success,
+        emoji="🏁",
+        custom_id="speedrun:end",
+        disabled=True,
+    )
+    async def end(
+        self,
+        interaction: discord.Interaction,
+        button: discord.ui.Button,
+    ):
+        await interaction.response.defer()
+        message = interaction.message
+        if message is None:
+            await interaction.followup.send(
+                "⚠️ 타이머를 종료할 결과 메시지를 찾을 수 없습니다.",
+                ephemeral=True,
+            )
+            return
+
+        try:
+            _, elapsed_seconds = await finish_speedrun_timer(message.id)
+        except ValueError as error:
+            await interaction.followup.send(f"⚠️ {error}", ephemeral=True)
+            return
+
+        await message.edit(view=SpeedrunTimerView(completed=True))
+        elapsed_message = await interaction.followup.send(
+            f"🏁 스피드런 완료 시간: **{format_elapsed(elapsed_seconds)}**",
+            ephemeral=False,
+            wait=True,
+        )
         asyncio.create_task(delete_after(message, DELETE_AFTER))
+        asyncio.create_task(delete_after(elapsed_message, DELETE_AFTER))
 
 
 # ────────────────────────────────────────────────────────────────────────
@@ -257,16 +419,8 @@ async def speedrun(
         output,
         ephemeral=False,
         wait=True,
-        view=SpeedrunCompletionView(),
+        view=SpeedrunTimerView(),
     )
-    SPEEDRUN_RESULT_MESSAGE_IDS.add(response.id)
-    try:
-        await response.add_reaction(SPEEDRUN_COMPLETE_EMOJI)
-    except discord.Forbidden:
-        await interaction.followup.send(
-            "⚠️ 이모지를 추가할 수 없어 결과 메시지의 완료 버튼으로 삭제해 주세요.",
-            ephemeral=True,
-        )
 
 # ────────────────────────────────────────────────────────────────────────
 # 5️⃣ 설정된 각 채널에 제어 메시지 전송
@@ -274,7 +428,7 @@ async def speedrun(
 async def on_ready():
     global SPEEDRUN_VIEW_REGISTERED
     if not SPEEDRUN_VIEW_REGISTERED:
-        bot.add_view(SpeedrunCompletionView())
+        bot.add_view(SpeedrunTimerView())
         SPEEDRUN_VIEW_REGISTERED = True
 
     try:
@@ -305,7 +459,8 @@ async def on_ready():
                 "👾 – 랜덤 보스 뽑기\n"
                 "😈 - 하드모드 보스 뽑기\n"
                 "일반 명령 결과는 일정 시간 뒤에 사라집니다.\n"
-                f"/스피드런 메세지는 결과의 완료 버튼 또는 ✅ 반응을 누르면 삭제됩니다."
+                "/스피드런은 결과의 시작 버튼으로 타이머를 시작하고, "
+                "종료 버튼으로 시간을 기록합니다."
             )
             CONTROL_MESSAGE_IDS[channel_id] = msg.id
 
@@ -330,31 +485,6 @@ async def on_ready():
 # 6️⃣ 반응을 받아서 명령 실행
 @bot.event
 async def on_raw_reaction_add(payload):
-    if payload.message_id in SPEEDRUN_RESULT_MESSAGE_IDS:
-        if bot.user is not None and payload.user_id == bot.user.id:
-            return
-        if str(payload.emoji) != SPEEDRUN_COMPLETE_EMOJI:
-            return
-
-        channel = bot.get_channel(payload.channel_id)
-        if channel is None:
-            try:
-                channel = await bot.fetch_channel(payload.channel_id)
-            except (discord.NotFound, discord.Forbidden) as error:
-                print(f"스피드런 결과 채널에 접근할 수 없습니다: {error}")
-                return
-
-        try:
-            message = await channel.fetch_message(payload.message_id)
-            SPEEDRUN_RESULT_MESSAGE_IDS.discard(payload.message_id)
-            asyncio.create_task(delete_after(message, DELETE_AFTER))
-        except discord.NotFound:
-            SPEEDRUN_RESULT_MESSAGE_IDS.discard(payload.message_id)
-        except discord.Forbidden as error:
-            print(f"스피드런 결과 메시지를 삭제할 수 없습니다: {error}")
-            await channel.send("⚠️ 봇에 메시지 삭제 권한이 없어 결과를 삭제할 수 없습니다.")
-        return
-
     # 1️⃣ 제어 메시지인지 확인
     if CONTROL_MESSAGE_IDS.get(payload.channel_id) != payload.message_id:
         return

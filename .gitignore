@@ -4,6 +4,8 @@ __pycache__/
 *$py.class
 data/boss_history.json
 data/boss_history.yaml
+data/speedrun_timers.json
+data/speedrun_timers.tmp
 
 # C extensions
 *.so

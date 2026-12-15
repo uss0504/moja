@@ -1,0 +1,137 @@
+import asyncio
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+from unittest.mock import AsyncMock, Mock, patch
+
+import discord_bot
+
+
+class SpeedrunTimerTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.temp_directory = tempfile.TemporaryDirectory()
+        self.timer_path = Path(self.temp_directory.name) / "speedrun_timers.json"
+        self.timer_path_patch = patch.object(
+            discord_bot,
+            "SPEEDRUN_TIMER_PATH",
+            self.timer_path,
+        )
+        self.timers_patch = patch.object(discord_bot, "SPEEDRUN_TIMERS", {})
+        self.lock_patch = patch.object(
+            discord_bot,
+            "SPEEDRUN_TIMER_LOCK",
+            asyncio.Lock(),
+        )
+        self.timer_path_patch.start()
+        self.timers_patch.start()
+        self.lock_patch.start()
+
+    def tearDown(self):
+        self.lock_patch.stop()
+        self.timers_patch.stop()
+        self.timer_path_patch.stop()
+        self.temp_directory.cleanup()
+
+    async def test_timer_state_is_saved_and_finished(self):
+        started_at = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+        ended_at = datetime(2026, 1, 1, 12, 1, 30, tzinfo=timezone.utc)
+
+        with patch.object(
+            discord_bot,
+            "utc_now",
+            side_effect=[started_at, ended_at],
+        ):
+            await discord_bot.start_speedrun_timer(123, 456)
+            _, elapsed_seconds = await discord_bot.finish_speedrun_timer(123)
+
+        timer = discord_bot.SPEEDRUN_TIMERS["123"]
+        self.assertEqual(timer["status"], "completed")
+        self.assertEqual(timer["started_at"], int(started_at.timestamp()))
+        self.assertEqual(timer["ended_at"], int(ended_at.timestamp()))
+        self.assertIsInstance(timer["started_at"], int)
+        self.assertIsInstance(timer["ended_at"], int)
+        self.assertEqual(timer["elapsed_seconds"], 90)
+        self.assertEqual(
+            discord_bot.load_speedrun_timers()["123"],
+            timer,
+        )
+
+    async def test_start_and_end_buttons_record_and_delete_after_delay(self):
+        started_at = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+        ended_at = datetime(2026, 1, 1, 12, 2, tzinfo=timezone.utc)
+        message = Mock(id=123, content="스피드런 보스")
+        message.channel.id = 456
+        message.edit = AsyncMock()
+        message.delete = AsyncMock()
+        interaction = Mock()
+        interaction.response.defer = AsyncMock()
+        interaction.followup.send = AsyncMock()
+        interaction.message = message
+        view = discord_bot.SpeedrunTimerView()
+        start_button = view.children[0]
+        end_button = view.children[1]
+
+        with patch.object(discord_bot, "utc_now", return_value=started_at):
+            await start_button.callback(interaction)
+
+        running_view = message.edit.await_args.kwargs["view"]
+        self.assertTrue(running_view.children[0].disabled)
+        self.assertFalse(running_view.children[1].disabled)
+        self.assertEqual(
+            discord_bot.SPEEDRUN_TIMERS["123"]["status"],
+            "running",
+        )
+
+        elapsed_message = Mock()
+        elapsed_message.delete = AsyncMock()
+        interaction.followup.send.return_value = elapsed_message
+        scheduled_tasks = []
+
+        with patch.object(discord_bot, "utc_now", return_value=ended_at):
+            with patch.object(
+                discord_bot.asyncio,
+                "create_task",
+                side_effect=scheduled_tasks.append,
+            ):
+                await end_button.callback(interaction)
+
+        self.assertEqual(len(scheduled_tasks), 2)
+        for task in scheduled_tasks:
+            self.assertEqual(task.cr_frame.f_locals["delay"], discord_bot.DELETE_AFTER)
+            task.close()
+        interaction.followup.send.assert_awaited_with(
+            "🏁 스피드런 완료 시간: **00:02:00**",
+            ephemeral=False,
+            wait=True,
+        )
+        completed_view = message.edit.await_args.kwargs["view"]
+        self.assertTrue(completed_view.children[0].disabled)
+        self.assertTrue(completed_view.children[1].disabled)
+        self.assertEqual(
+            discord_bot.SPEEDRUN_TIMERS["123"]["elapsed_seconds"],
+            120,
+        )
+
+    async def test_legacy_iso_timestamp_is_supported(self):
+        discord_bot.SPEEDRUN_TIMERS["123"] = {
+            "channel_id": 456,
+            "started_at": "2026-01-01T12:00:00+00:00",
+            "ended_at": None,
+            "elapsed_seconds": None,
+            "status": "running",
+        }
+        ended_at = datetime(2026, 1, 1, 12, 0, 30, tzinfo=timezone.utc)
+
+        with patch.object(discord_bot, "utc_now", return_value=ended_at):
+            _, elapsed_seconds = await discord_bot.finish_speedrun_timer(123)
+
+        self.assertEqual(elapsed_seconds, 30)
+        self.assertEqual(
+            discord_bot.SPEEDRUN_TIMERS["123"]["ended_at"],
+            int(ended_at.timestamp()),
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
