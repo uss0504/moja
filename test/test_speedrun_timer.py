@@ -42,11 +42,20 @@ class SpeedrunTimerTests(unittest.IsolatedAsyncioTestCase):
             "utc_now",
             side_effect=[started_at, ended_at],
         ):
+            await discord_bot.register_speedrun_result(
+                123,
+                456,
+                ["랜덤 보스: 보스 A", "랜덤 보스: 보스 B"],
+            )
             await discord_bot.start_speedrun_timer(123, 456)
             _, elapsed_seconds = await discord_bot.finish_speedrun_timer(123)
 
         timer = discord_bot.SPEEDRUN_TIMERS["123"]
         self.assertEqual(timer["status"], "completed")
+        self.assertEqual(
+            timer["boss_list"],
+            ["랜덤 보스: 보스 A", "랜덤 보스: 보스 B"],
+        )
         self.assertEqual(timer["started_at"], int(started_at.timestamp() * 1000))
         self.assertEqual(timer["ended_at"], int(ended_at.timestamp() * 1000))
         self.assertIsInstance(timer["started_at"], int)
@@ -73,6 +82,11 @@ class SpeedrunTimerTests(unittest.IsolatedAsyncioTestCase):
         end_button = view.children[1]
 
         with patch.object(discord_bot, "utc_now", return_value=started_at):
+            await discord_bot.register_speedrun_result(
+                123,
+                456,
+                ["랜덤 보스: 보스 A"],
+            )
             await start_button.callback(interaction)
 
         running_view = message.edit.await_args.kwargs["view"]
@@ -111,6 +125,30 @@ class SpeedrunTimerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             discord_bot.SPEEDRUN_TIMERS["123"]["elapsed_seconds"],
             120,
+        )
+
+    async def test_slash_command_registers_boss_list(self):
+        process = Mock()
+        process.returncode = 0
+        process.communicate = AsyncMock(
+            return_value=("랜덤 보스: 보스 A".encode(), b"")
+        )
+        response = Mock(id=123)
+        response.channel.id = 456
+        interaction = Mock()
+        interaction.response.defer = AsyncMock()
+        interaction.followup.send = AsyncMock(return_value=response)
+
+        with patch.object(
+            discord_bot.asyncio,
+            "create_subprocess_exec",
+            new=AsyncMock(return_value=process),
+        ):
+            await discord_bot.speedrun.callback(interaction, 1)
+
+        self.assertEqual(
+            discord_bot.SPEEDRUN_TIMERS["123"]["boss_list"],
+            ["보스 A"],
         )
 
     async def test_legacy_iso_timestamp_is_supported(self):

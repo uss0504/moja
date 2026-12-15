@@ -172,23 +172,38 @@ def format_elapsed(seconds):
 SPEEDRUN_TIMERS = load_speedrun_timers()
 
 
+async def register_speedrun_result(message_id, channel_id, boss_list):
+    key = str(message_id)
+    async with SPEEDRUN_TIMER_LOCK:
+        if key in SPEEDRUN_TIMERS:
+            raise ValueError("이미 스피드런 결과가 등록되었습니다.")
+
+        SPEEDRUN_TIMERS[key] = {
+            "channel_id": channel_id,
+            "boss_list": list(boss_list),
+            "started_at": None,
+            "ended_at": None,
+            "elapsed_seconds": None,
+            "status": "ready",
+        }
+        save_speedrun_timers(SPEEDRUN_TIMERS)
+
+
 async def start_speedrun_timer(message_id, channel_id):
     key = str(message_id)
     async with SPEEDRUN_TIMER_LOCK:
         timer = SPEEDRUN_TIMERS.get(key)
+        if timer is None:
+            raise ValueError("등록된 스피드런 결과가 없습니다.")
         if timer is not None and timer.get("status") == "running":
             raise ValueError("이미 타이머가 실행 중입니다.")
         if timer is not None and timer.get("status") == "completed":
             raise ValueError("이미 타이머가 종료되었습니다.")
 
         started_at = unix_timestamp()
-        SPEEDRUN_TIMERS[key] = {
-            "channel_id": channel_id,
-            "started_at": started_at,
-            "ended_at": None,
-            "elapsed_seconds": None,
-            "status": "running",
-        }
+        timer["channel_id"] = channel_id
+        timer["started_at"] = started_at
+        timer["status"] = "running"
         save_speedrun_timers(SPEEDRUN_TIMERS)
         return started_at
 
@@ -423,6 +438,14 @@ async def speedrun(
         ephemeral=False,
         wait=True,
         view=SpeedrunTimerView(),
+    )
+    await register_speedrun_result(
+        response.id,
+        response.channel.id,
+        [
+            result.split(". ", 1)[1].removeprefix("랜덤 보스: ")
+            for result in results
+        ],
     )
 
 # ────────────────────────────────────────────────────────────────────────
