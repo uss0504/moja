@@ -146,12 +146,15 @@ def utc_now():
 
 def unix_timestamp(value=None):
     timestamp = utc_now() if value is None else value
-    return int(timestamp.timestamp())
+    return int(timestamp.timestamp() * 1000)
 
 
 def parse_timestamp(value):
     if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return int(value)
+        timestamp = int(value)
+        if timestamp < 10**12:
+            return timestamp * 1000
+        return timestamp
     if isinstance(value, str):
         timestamp = datetime.fromisoformat(value)
         if timestamp.tzinfo is None:
@@ -199,7 +202,7 @@ async def finish_speedrun_timer(message_id):
 
         started_at = parse_timestamp(timer["started_at"])
         ended_at = unix_timestamp()
-        elapsed_seconds = max(0, ended_at - started_at)
+        elapsed_seconds = max(0, (ended_at - started_at) // 1000)
         timer.update(
             {
                 "ended_at": ended_at,

@@ -47,8 +47,8 @@ class SpeedrunTimerTests(unittest.IsolatedAsyncioTestCase):
 
         timer = discord_bot.SPEEDRUN_TIMERS["123"]
         self.assertEqual(timer["status"], "completed")
-        self.assertEqual(timer["started_at"], int(started_at.timestamp()))
-        self.assertEqual(timer["ended_at"], int(ended_at.timestamp()))
+        self.assertEqual(timer["started_at"], int(started_at.timestamp() * 1000))
+        self.assertEqual(timer["ended_at"], int(ended_at.timestamp() * 1000))
         self.assertIsInstance(timer["started_at"], int)
         self.assertIsInstance(timer["ended_at"], int)
         self.assertEqual(timer["elapsed_seconds"], 90)
@@ -129,7 +129,28 @@ class SpeedrunTimerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(elapsed_seconds, 30)
         self.assertEqual(
             discord_bot.SPEEDRUN_TIMERS["123"]["ended_at"],
-            int(ended_at.timestamp()),
+            int(ended_at.timestamp() * 1000),
+        )
+
+    async def test_legacy_second_timestamp_is_converted_to_milliseconds(self):
+        discord_bot.SPEEDRUN_TIMERS["123"] = {
+            "channel_id": 456,
+            "started_at": int(
+                datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc).timestamp()
+            ),
+            "ended_at": None,
+            "elapsed_seconds": None,
+            "status": "running",
+        }
+        ended_at = datetime(2026, 1, 1, 12, 0, 1, 500000, tzinfo=timezone.utc)
+
+        with patch.object(discord_bot, "utc_now", return_value=ended_at):
+            _, elapsed_seconds = await discord_bot.finish_speedrun_timer(123)
+
+        self.assertEqual(elapsed_seconds, 1)
+        self.assertEqual(
+            discord_bot.SPEEDRUN_TIMERS["123"]["ended_at"],
+            int(ended_at.timestamp() * 1000),
         )
 
 
