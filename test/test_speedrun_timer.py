@@ -79,7 +79,8 @@ class SpeedrunTimerTests(unittest.IsolatedAsyncioTestCase):
         interaction.message = message
         view = discord_bot.SpeedrunTimerView()
         start_button = view.children[0]
-        end_button = view.children[1]
+        abandon_button = view.children[1]
+        complete_button = view.children[2]
 
         with patch.object(discord_bot, "utc_now", return_value=started_at):
             await discord_bot.register_speedrun_result(
@@ -92,6 +93,7 @@ class SpeedrunTimerTests(unittest.IsolatedAsyncioTestCase):
         running_view = message.edit.await_args.kwargs["view"]
         self.assertTrue(running_view.children[0].disabled)
         self.assertFalse(running_view.children[1].disabled)
+        self.assertFalse(running_view.children[2].disabled)
         self.assertEqual(
             discord_bot.SPEEDRUN_TIMERS["123"]["status"],
             "running",
@@ -108,7 +110,7 @@ class SpeedrunTimerTests(unittest.IsolatedAsyncioTestCase):
                 "create_task",
                 side_effect=scheduled_tasks.append,
             ):
-                await end_button.callback(interaction)
+                await complete_button.callback(interaction)
 
         self.assertEqual(len(scheduled_tasks), 2)
         for task in scheduled_tasks:
@@ -122,9 +124,54 @@ class SpeedrunTimerTests(unittest.IsolatedAsyncioTestCase):
         completed_view = message.edit.await_args.kwargs["view"]
         self.assertTrue(completed_view.children[0].disabled)
         self.assertTrue(completed_view.children[1].disabled)
+        self.assertTrue(completed_view.children[2].disabled)
         self.assertEqual(
             discord_bot.SPEEDRUN_TIMERS["123"]["elapsed_seconds"],
             120,
+        )
+
+    async def test_abandon_records_fail_without_end_time(self):
+        started_at = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+        message = Mock(id=123, content="스피드런 보스")
+        message.channel.id = 456
+        message.edit = AsyncMock()
+        message.delete = AsyncMock()
+        interaction = Mock()
+        interaction.response.defer = AsyncMock()
+        interaction.followup.send = AsyncMock()
+        interaction.message = message
+        view = discord_bot.SpeedrunTimerView()
+
+        await discord_bot.register_speedrun_result(
+            123,
+            456,
+            ["보스 A"],
+        )
+        with patch.object(discord_bot, "utc_now", return_value=started_at):
+            await view.children[0].callback(interaction)
+
+        fail_message = Mock()
+        fail_message.delete = AsyncMock()
+        interaction.followup.send.return_value = fail_message
+        scheduled_tasks = []
+        with patch.object(
+            discord_bot.asyncio,
+            "create_task",
+            side_effect=scheduled_tasks.append,
+        ):
+            await view.children[1].callback(interaction)
+
+        timer = discord_bot.SPEEDRUN_TIMERS["123"]
+        self.assertEqual(timer["status"], "fail")
+        self.assertIsNone(timer["ended_at"])
+        self.assertIsNone(timer["elapsed_seconds"])
+        self.assertEqual(len(scheduled_tasks), 2)
+        for task in scheduled_tasks:
+            task.close()
+        interaction.followup.send.assert_awaited_with(
+            "🏳️ 스피드런을 포기했습니다.",
+            ephemeral=False,
+            wait=True,
         )
 
     async def test_slash_command_registers_boss_list(self):

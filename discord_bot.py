@@ -195,9 +195,9 @@ async def start_speedrun_timer(message_id, channel_id):
         timer = SPEEDRUN_TIMERS.get(key)
         if timer is None:
             raise ValueError("등록된 스피드런 결과가 없습니다.")
-        if timer is not None and timer.get("status") == "running":
+        if timer.get("status") == "running":
             raise ValueError("이미 타이머가 실행 중입니다.")
-        if timer is not None and timer.get("status") == "completed":
+        if timer.get("status") in {"completed", "fail"}:
             raise ValueError("이미 타이머가 종료되었습니다.")
 
         started_at = unix_timestamp()
@@ -243,11 +243,29 @@ async def finish_speedrun_timer(message_id):
         return ended_at, elapsed_seconds
 
 
+async def abandon_speedrun_timer(message_id):
+    key = str(message_id)
+    async with SPEEDRUN_TIMER_LOCK:
+        timer = SPEEDRUN_TIMERS.get(key)
+        if timer is None or timer.get("status") != "running":
+            raise ValueError("진행 중인 타이머가 없습니다.")
+
+        timer.update(
+            {
+                "ended_at": None,
+                "elapsed_seconds": None,
+                "status": "fail",
+            }
+        )
+        save_speedrun_timers(SPEEDRUN_TIMERS)
+
+
 class SpeedrunTimerView(discord.ui.View):
-    def __init__(self, *, running=False, completed=False):
+    def __init__(self, *, running=False, finished=False):
         super().__init__(timeout=None)
-        self.children[0].disabled = running or completed
-        self.children[1].disabled = not running or completed
+        self.children[0].disabled = running or finished
+        self.children[1].disabled = not running or finished
+        self.children[2].disabled = not running or finished
 
     @discord.ui.button(
         label="시작",
@@ -286,13 +304,49 @@ class SpeedrunTimerView(discord.ui.View):
         )
 
     @discord.ui.button(
-        label="종료",
-        style=discord.ButtonStyle.success,
-        emoji="🏁",
-        custom_id="speedrun:end",
+        label="포기",
+        style=discord.ButtonStyle.danger,
+        emoji="✖️",
+        custom_id="speedrun:abandon",
         disabled=True,
     )
-    async def end(
+    async def abandon(
+        self,
+        interaction: discord.Interaction,
+        button: discord.ui.Button,
+    ):
+        await interaction.response.defer()
+        message = interaction.message
+        if message is None:
+            await interaction.followup.send(
+                "⚠️ 타이머를 포기할 결과 메시지를 찾을 수 없습니다.",
+                ephemeral=True,
+            )
+            return
+
+        try:
+            await abandon_speedrun_timer(message.id)
+        except ValueError as error:
+            await interaction.followup.send(f"⚠️ {error}", ephemeral=True)
+            return
+
+        await message.edit(view=SpeedrunTimerView(finished=True))
+        fail_message = await interaction.followup.send(
+            "🏳️ 스피드런을 포기했습니다.",
+            ephemeral=False,
+            wait=True,
+        )
+        asyncio.create_task(delete_after(message, DELETE_AFTER))
+        asyncio.create_task(delete_after(fail_message, DELETE_AFTER))
+
+    @discord.ui.button(
+        label="완료",
+        style=discord.ButtonStyle.success,
+        emoji="🏁",
+        custom_id="speedrun:complete",
+        disabled=True,
+    )
+    async def complete(
         self,
         interaction: discord.Interaction,
         button: discord.ui.Button,
@@ -312,7 +366,7 @@ class SpeedrunTimerView(discord.ui.View):
             await interaction.followup.send(f"⚠️ {error}", ephemeral=True)
             return
 
-        await message.edit(view=SpeedrunTimerView(completed=True))
+        await message.edit(view=SpeedrunTimerView(finished=True))
         elapsed_message = await interaction.followup.send(
             f"🏁 스피드런 완료 시간: **{format_elapsed(elapsed_seconds)}**",
             ephemeral=False,
