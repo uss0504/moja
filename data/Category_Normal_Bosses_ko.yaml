@@ -72,7 +72,7 @@
   weight: 0.6
   id: 15
 - title: Holawaqa Ngoubou
-  ko_text: 호라와카·응고보 황금불꽃 의 깃룡 폭군
+  ko_text: 호라와카 응고보 황금불꽃 의 깃룡 폭군
   ko: 깃룡 폭군
   weight: 1
   id: 16
@@ -242,3 +242,7 @@
   ko_text: 고래 닻잡이
   weight: 1
   id: 50
+- title: Chimeric Shellspinner
+  ko_text: 불가사리 키메라
+  weight: 1
+  id: 51

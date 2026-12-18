@@ -203,3 +203,7 @@
   ko: 태고의 고슴도치 (스네즈나야 자애로운 설원)
   weight: 1
   id: 41
+- title: Matrix of Eternally Transcendent Algorithms
+  ko_text: 메타트론 전역 감시자
+  weight: 0.8 # 일반으로 잡기엔 너무 어려움 -> 하드모드로
+  id: 42

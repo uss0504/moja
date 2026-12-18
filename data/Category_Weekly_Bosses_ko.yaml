@@ -100,3 +100,7 @@
   ko: (주보)또토레(2)
   weight: 0.8
   id: 21
+- title: Matrix of Eternally Transcendent Algorithms
+  ko_text: 메타트론 전역 감시자
+  weight: 0 # 일반으로 잡기엔 너무 어려움 -> 하드모드로
+  id: 22
